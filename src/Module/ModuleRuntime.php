@@ -241,7 +241,7 @@ final class ModuleRuntime
         // Module pseudo-clients live above the built-in service range.
         $index = $this->nextIndex++;
 
-        return sprintf('%sA001%02d', $this->sid, $index);
+        return sprintf('%sA%05d', $this->sid, 100 + $index);
     }
 
     /** @param array{module: ModuleInterface, uid: string} $entry */

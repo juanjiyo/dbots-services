@@ -139,7 +139,7 @@ final class SumideroService
             return;
         }
 
-        if (!$this->isAdmin($state->nickOf($sourceUid) ?? '', $state->hostOf($sourceUid) ?? '')) {
+        if (!$this->isAdmin($sourceUid, $state)) {
             return;
         }
 
@@ -155,23 +155,22 @@ final class SumideroService
             return;
         }
 
-        $nick = $state->nickOf($sourceUid) ?? '';
+        // The bridge must be identified: a nick alone is free for anyone to take.
+        $account = $state->hasMode($sourceUid, 'r') ? $state->accountOf($sourceUid) : null;
         $host = $state->hostOf($sourceUid) ?? '';
 
-        if ('' === $nick || '' === $host) {
+        if (null === $account || '' === $host) {
             return;
         }
 
-        $mask = sprintf('%s!*@%s', $nick, $host);
-
-        if (!$this->matchesMask($mask, $this->config->bridgeMask)) {
+        if (!$this->matchesMask(sprintf('%s!*@%s', $account, $host), $this->config->bridgeMask)) {
             return;
         }
 
         $token = $parts[1] ?? '';
         $ip = $parts[2] ?? '';
 
-        if ('' === $token) {
+        if ('' === $token || '' === $ip) {
             return;
         }
 
@@ -202,7 +201,7 @@ final class SumideroService
 
         $tokenIp = $data['ip'] ?? null;
 
-        if (null !== $tokenIp && '' !== $tokenIp && '' !== $ip && $tokenIp !== $ip) {
+        if (null !== $tokenIp && '' !== $tokenIp && $tokenIp !== $ip) {
             return false;
         }
 
@@ -609,34 +608,37 @@ final class SumideroService
 
     private function isProtected(string $uid, NetworkState $state): bool
     {
-        $nick = $state->nickOf($uid) ?? '';
         $host = $state->hostOf($uid) ?? '';
 
         if ($uid === $this->moduleUid) {
             return true;
         }
 
-        if ($this->isAdmin($nick, $host)) {
+        if ($this->isAdmin($uid, $state)) {
             return true;
         }
 
-        if ($this->isIgnored($nick, $host)) {
+        if ($this->isIgnored($host)) {
             return true;
         }
 
         return false;
     }
 
-    private function isAdmin(string $nick, string $host): bool
+    /**
+     * Staff are recognised by their identified account, never by nick or host:
+     * anyone can pick a nick, and a host says nothing about who is behind it.
+     */
+    private function isAdmin(string $uid, NetworkState $state): bool
     {
-        foreach ($this->config->admins as $entry) {
-            if ($this->matchesMask($nick, $entry) || $this->matchesMask($host, $entry)) {
-                return true;
-            }
+        $account = $state->hasMode($uid, 'r') ? $state->accountOf($uid) : null;
+
+        if (null === $account) {
+            return false;
         }
 
-        foreach ($this->repository->allOperators() as $entry) {
-            if ($this->matchesMask($nick, $entry) || $this->matchesMask($host, $entry)) {
+        foreach ([...$this->config->admins, ...$this->repository->allOperators()] as $entry) {
+            if ($this->matchesMask($account, $entry)) {
                 return true;
             }
         }
@@ -644,10 +646,11 @@ final class SumideroService
         return false;
     }
 
-    private function isIgnored(string $nick, string $host): bool
+    /** Ignored by host only: a nick pattern would let a spammer pick an immune nick. */
+    private function isIgnored(string $host): bool
     {
         foreach ($this->repository->allIgnored() as $entry) {
-            if ($this->matchesMask($nick, $entry) || $this->matchesMask($host, $entry)) {
+            if ($this->matchesMask($host, $entry)) {
                 return true;
             }
         }

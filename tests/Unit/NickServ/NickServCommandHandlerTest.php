@@ -108,6 +108,21 @@ final class NickServCommandHandlerTest extends TestCase
     }
 
     #[Test]
+    public function itBlocksIdentifyAfterTooManyWrongPasswords(): void
+    {
+        $this->handler->handle($this->privmsg('register hunter2'), $this->state);
+
+        for ($i = 0; $i < 5; ++$i) {
+            $this->handler->handle($this->privmsg('identify wrong'.$i), $this->state);
+        }
+
+        $this->irc->replies = [];
+        $this->handler->handle($this->privmsg('identify hunter2'), $this->state);
+
+        self::assertSame(['001AAAAAA: Too many failed attempts. Try again in a few minutes.'], $this->irc->replies);
+    }
+
+    #[Test]
     public function itRejectsAWrongPassword(): void
     {
         $this->handler->handle($this->privmsg('register hunter2'), $this->state);

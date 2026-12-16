@@ -13,8 +13,6 @@ use Dbots\Sumidero\Adapter\Out\Persistence\SqliteSumideroStateRepository;
 use Dbots\Sumidero\Application\Config;
 use Dbots\Sumidero\Application\SumideroService;
 
-use function sprintf;
-use function strcasecmp;
 use function str_starts_with;
 use function time;
 
@@ -79,7 +77,9 @@ final class SumideroModule implements ModuleInterface, ModuleLifecycleInterface
 
         match ($message->command) {
             'UID' => $this->onUserIntroduced($source, $state, $context),
-            'QUIT', 'KICK' => $this->service->forgetFlood($source),
+            'QUIT' => $this->service->forgetFlood($source),
+            // On KICK the source is the kicker; the victim is the second parameter.
+            'KICK' => $this->service->forgetFlood($message->params[1] ?? ''),
             'PRIVMSG' => $this->onPrivmsg($message, $source, $state, $context),
             default => null,
         };
@@ -116,7 +116,7 @@ final class SumideroModule implements ModuleInterface, ModuleLifecycleInterface
 
         $text = $message->text();
 
-        if (0 === strcasecmp($target, $this->nick()) || $target === $context->uid) {
+        if ($context->isAddressedTo($message, $this->nick())) {
             $this->service->onPrivateMessage($source, $text, $state);
 
             return;

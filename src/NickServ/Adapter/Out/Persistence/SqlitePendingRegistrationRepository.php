@@ -31,10 +31,14 @@ final readonly class SqlitePendingRegistrationRepository implements PendingRegis
         if (!in_array('plain_password', $columns, true)) {
             $this->pdo->exec('ALTER TABLE pending_registrations ADD COLUMN plain_password TEXT NULL');
         }
+
+        $this->purgeExpired();
     }
 
     public function save(PendingRegistration $pending): void
     {
+        $this->purgeExpired();
+
         $statement = $this->pdo->prepare(
             'INSERT OR REPLACE INTO pending_registrations (nick, password_hash, email, code, expires_at, plain_password)
              VALUES (:nick, :hash, :email, :code, :expires, :plain)'
@@ -81,6 +85,13 @@ final readonly class SqlitePendingRegistrationRepository implements PendingRegis
         }
 
         return $pendings;
+    }
+
+    /** Rows hold a plaintext password until validated, so expired ones must not linger. */
+    private function purgeExpired(): void
+    {
+        $statement = $this->pdo->prepare('DELETE FROM pending_registrations WHERE expires_at < :now');
+        $statement->execute(['now' => (new DateTimeImmutable())->format('c')]);
     }
 
     /** @param array<string, mixed> $row */

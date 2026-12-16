@@ -7,6 +7,7 @@ namespace Dbots\ClonesServ\Adapter\Out\Config;
 use Dbots\ClonesServ\Application\Port\Out\ClonesWriterInterface;
 use RuntimeException;
 
+use function chmod;
 use function dirname;
 use function file_get_contents;
 use function file_put_contents;
@@ -61,6 +62,8 @@ final readonly class UnrealircdClonesWriter implements ClonesWriterInterface
 
         try {
             file_put_contents($temp, $content);
+            // tempnam() makes the file 0600; the IRCd may run as another user.
+            chmod($temp, 0o644);
             rename($temp, $this->configPath);
         } catch (\Throwable $error) {
             unlink($temp);

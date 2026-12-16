@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Dbots\Adapter\Out\Transport;
 
 use Dbots\Application\Port\Out\LinkTransportInterface;
+use Dbots\Irc\Application\LogRedactor;
 use RuntimeException;
 
 use function fclose;
@@ -113,7 +114,7 @@ final class TlsStreamTransport implements LinkTransportInterface
         $written = @fwrite($this->stream, $line . "\r\n");
 
         if (false === $written || '1' === getenv('DBOTS_DEBUG')) {
-            fwrite(STDERR, sprintf("WRITE> %s (result: %s)\n", $line, var_export($written, true)));
+            fwrite(STDERR, sprintf("WRITE> %s (result: %s)\n", LogRedactor::redact($line), var_export($written, true)));
         }
 
         if (false === $written) {
