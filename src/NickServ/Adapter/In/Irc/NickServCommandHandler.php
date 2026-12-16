@@ -11,6 +11,7 @@ use Dbots\Irc\Application\AccountResolver;
 use Dbots\Irc\Application\Help\HelpCatalog;
 use Dbots\Irc\Application\NetworkState;
 use Dbots\NickServ\Application\AccountInfo\AccountInfoHandler;
+use Dbots\NickServ\Application\AttemptLimiter;
 use Dbots\NickServ\Application\Blackmail\BlackmailHandler;
 use Dbots\NickServ\Application\ChangePassword\ChangePasswordHandler;
 use Dbots\NickServ\Application\ChangePassword\ChangePasswordResult;
@@ -43,6 +44,7 @@ use function explode;
 use function implode;
 use function sprintf;
 use function strcasecmp;
+use function strtolower;
 use function strtoupper;
 
 final readonly class NickServCommandHandler
@@ -67,6 +69,7 @@ final readonly class NickServCommandHandler
         private string $serviceNick,
         private string $serviceUid,
         private HelpCatalog $help,
+        private AttemptLimiter $attempts = new AttemptLimiter(),
     ) {
     }
 
@@ -104,7 +107,7 @@ final readonly class NickServCommandHandler
 
         match ($command) {
             'REGISTER', 'REGISTRA' => $this->onRegister($sender, $nick, $parts),
-            'IDENTIFY', 'IDENTIFICA' => $this->onIdentify($sender, $nick, $parts),
+            'IDENTIFY', 'IDENTIFICA' => $this->onIdentify($sender, $nick, $parts, $state),
             'SET' => $this->onSet($sender, $parts, $state),
             'DROP' => $this->onDrop($sender, $parts, $state),
             'INFO' => $this->onInfo($sender, $parts),
@@ -166,7 +169,7 @@ final readonly class NickServCommandHandler
     }
 
     /** @param list<string> $args */
-    private function onIdentify(string $uid, string $nick, array $args): void
+    private function onIdentify(string $uid, string $nick, array $args, NetworkState $state): void
     {
         $password = $args[0] ?? null;
 
@@ -176,7 +179,21 @@ final readonly class NickServCommandHandler
             return;
         }
 
+        $key = $this->attemptKey('identify', $uid, $nick, $state);
+
+        if ($this->attempts->isBlocked($key)) {
+            $this->reply->reply($uid, 'Too many failed attempts. Try again in a few minutes.');
+
+            return;
+        }
+
         $result = ($this->identify)($nick, $password);
+
+        if (IdentifyResult::WrongPassword === $result) {
+            $this->attempts->recordFailure($key);
+        } else {
+            $this->attempts->reset($key);
+        }
 
         match ($result) {
             IdentifyResult::Identified => $this->onIdentified($uid, $nick),
@@ -736,7 +753,19 @@ final readonly class NickServCommandHandler
             return;
         }
 
+        $key = $this->attemptKey('validate', $uid, $nick, $state);
+
+        if ($this->attempts->isBlocked($key)) {
+            $this->reply->reply($uid, 'Too many failed attempts. Try again in a few minutes.');
+
+            return;
+        }
+
         $result = ($this->validate)($nick, $code);
+
+        if (ValidateRegistrationResult::WrongCode === $result) {
+            $this->attempts->recordFailure($key);
+        }
 
         match ($result) {
             ValidateRegistrationResult::Validated => $this->onRegistered($uid, $nick),
@@ -745,6 +774,12 @@ final readonly class NickServCommandHandler
             ValidateRegistrationResult::Expired => $this->reply->reply($uid, 'The validation code has expired. Register again.'),
             ValidateRegistrationResult::WrongCode => $this->reply->reply($uid, 'The validation code is incorrect.'),
         };
+    }
+
+    /** Per nick and host, so reconnecting does not reset the count and the owner is not locked out by a stranger elsewhere. */
+    private function attemptKey(string $action, string $uid, string $nick, NetworkState $state): string
+    {
+        return sprintf('%s|%s|%s', $action, strtolower($nick), $state->hostOf($uid) ?? $uid);
     }
 
     private function findAccount(string $uid, string $nick): ?Account

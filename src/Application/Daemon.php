@@ -19,6 +19,7 @@ use Dbots\Irc\Adapter\Out\Irc\ServiceUidFormatter;
 use Dbots\Irc\Application\AccountResolver;
 use Dbots\Irc\Application\DebugEvents;
 use Dbots\Irc\Application\DebugRelay;
+use Dbots\Irc\Application\LogRedactor;
 use Dbots\Irc\Application\NetworkState;
 use Dbots\MemoServ\Adapter\In\Irc\MemoServCommandHandler;
 use Dbots\Module\ModuleRuntime;
@@ -168,9 +169,6 @@ final readonly class Daemon
         // A SJOIN before EOS replays the whole network, so it must not greet.
         $live = LinkState::Synced === $this->handshakeState();
 
-        $members = [];
-        $modes = '';
-
         foreach (explode(' ', (string) ($message->trailing ?? '')) as $token) {
             if ('' === $token) {
                 continue;
@@ -190,8 +188,6 @@ final readonly class Daemon
                 $token = substr($token, 1);
             }
 
-            $members[] = $token;
-            $modes = $rank;
             $this->state->joinChannel($channel, [$token], $rank);
 
             if ($live) {
@@ -307,7 +303,7 @@ final readonly class Daemon
         }
 
         if ('1' === getenv('DBOTS_DEBUG') && in_array($message->command, ['DB', 'PRIVMSG', 'ACCOUNT', 'UID', 'MODE', 'UMODE2', 'JOIN', 'SJOIN'], true)) {
-            fwrite(STDERR, "{$message->command}> {$line}\n");
+            fwrite(STDERR, $message->command.'> '.LogRedactor::redact($line)."\n");
         }
 
         // Translate first: QUIT removes the user from the state, and a debug line
@@ -528,16 +524,17 @@ final readonly class Daemon
 
     private function onPrivmsg(IrcMessage $message): void
     {
-        $this->nickServ->handle($message, $this->state);
-        $this->chanServ->handle($message, $this->state);
-        $this->memoServ->handle($message, $this->state);
-        $this->operServ->handle($message, $this->state);
-        $this->cregServ->handle($message, $this->state);
-        $this->helpServ->handle($message, $this->state);
-        $this->centerServ->handle($message, $this->state);
-        $this->clonesServ->handle($message, $this->state);
-        $this->globalServ->handle($message, $this->state);
-        $this->noServ->handle($message, $this->state);
+        // One broken service must not drop the link and every user's services with it.
+        foreach ([
+            $this->nickServ, $this->chanServ, $this->memoServ, $this->operServ, $this->cregServ,
+            $this->helpServ, $this->centerServ, $this->clonesServ, $this->globalServ, $this->noServ,
+        ] as $service) {
+            try {
+                $service->handle($message, $this->state);
+            } catch (Throwable $error) {
+                fwrite(STDERR, sprintf("service %s failed: %s\n", $service::class, $error->getMessage()));
+            }
+        }
 
         foreach ($this->modules->loaded() as $module) {
             try {
@@ -547,8 +544,6 @@ final readonly class Daemon
                 fwrite(STDERR, sprintf("module %s failed: %s\n", $module->nick(), $error->getMessage()));
             }
         }
-
-
     }
 
     private function onNickChange(IrcMessage $message): void

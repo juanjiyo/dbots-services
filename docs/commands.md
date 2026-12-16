@@ -236,8 +236,11 @@ anti-spam/anti-clone sink. It joins `#Sumidero` (configurable with
 users after a delay, sinks flooders, and issues verification tokens that can be
 released via `PRIVMSG Sumidero :VERIFICAR <token> <ip>` from an authorized bridge.
 Staff commands (`help`, `status`, `release`, `sink`, `ignore`, `unignore`, `spam`)
-are available by messaging the module and are gated by the masks configured in
-`DBOTS_SUMIDERO_ADMINS`.
+are available by messaging the module and are gated by the **identified account**
+(`+r`) matching the masks in `DBOTS_SUMIDERO_ADMINS`; a nick or host alone never
+grants access. The `VERIFICAR` bridge account must match `DBOTS_SUMIDERO_BRIDGE_MASK`
+(`account!*@host`) and always pass the IP. Reserve the bridge account name with
+`NiCK FORBID` so nobody else can register it.
 
 **A module is trusted code, not a sandbox.** It runs inside the services process
 with its privileges.

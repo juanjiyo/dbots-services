@@ -626,7 +626,7 @@ final readonly class NoServCommandHandler
 
     private function allocateTempUid(string $nick): string
     {
-        $hash = strtoupper(substr(md5($nick), 0, 5));
+        $hash = strtoupper(substr(md5($nick), 0, 4));
 
         return sprintf('%sA9%s', $this->sid, $hash);
     }

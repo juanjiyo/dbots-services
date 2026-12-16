@@ -27,8 +27,28 @@ All notable changes to this project are documented here. The format follows
 - UDB: `SECUREOPS` maps to the `SECURE_OPS` option bit, so the IRCd enforces that
   only `+q` grants ranks.
 
+### Security
+
+- Sumidero: staff and `VERIFICAR` bridges are recognised by their identified
+  account (`+r`), not by nick; ignore entries match the host only; `VERIFICAR`
+  requires the IP. Anyone could take a matching nick and act as staff before.
+- NickServ: `IDENTIFY` and `VALIDAR` block a nick and host for a few minutes
+  after five failures.
+- Expired pending registrations (which hold a plaintext password until
+  validated) are now deleted; nothing purged them before.
+- Debug logging (`DBOTS_DEBUG=1`) hides passwords in `REGISTER`, `IDENTIFY`,
+  `SET`, `DROP`, `ROOT`, `VALIDAR` and the link `PASS`.
+- `.env` ships empty secrets and `DBOTS_LINK_TLS_VERIFY=1`; the real values go in
+  `.env.local`.
+
 ### Fixed
 
+- A failing built-in service no longer drops the link; the error is logged and
+  the other services keep answering.
+- GlobalServ and NoServ temporary clients use 9-character UIDs, and module UIDs
+  no longer outgrow 9 characters after 100 loads.
+- CLoNeS writes its config file readable by the IRCd (`0644`).
+- Sumidero: a `KICK` cleared the flood state of the kicker instead of the victim.
 - MeMo `HELP` and `NickServ STATUS` crashed on input they should have answered.
 - UDB: channel access ranks are no longer published, where the module reads
   `C::<channel>::access` as a join allowlist.

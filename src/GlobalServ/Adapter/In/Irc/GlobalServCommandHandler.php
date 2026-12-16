@@ -374,7 +374,7 @@ final readonly class GlobalServCommandHandler
 
     private function allocateTempUid(string $nick): string
     {
-        $hash = strtoupper(substr(md5($nick . (string) microtime(true)), 0, 5));
+        $hash = strtoupper(substr(md5($nick . (string) microtime(true)), 0, 4));
 
         return sprintf('%sA9%s', $this->sid, $hash);
     }

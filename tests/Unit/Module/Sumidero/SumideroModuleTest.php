@@ -115,7 +115,7 @@ final class SumideroModuleTest extends TestCase
     #[Test]
     public function itDoesNotSinkAnAdmin(): void
     {
-        $this->introduceUser('001AAAAAA', 'JuanJo_Jaen', 'admin.example.com');
+        $this->introduceIdentified('001AAAAAA', 'JuanJo_Jaen', 'admin.example.com');
 
         $this->service->checkGate('001AAAAAA', $this->state);
 
@@ -218,7 +218,7 @@ final class SumideroModuleTest extends TestCase
         $this->introduceUser('001AAAAAA', 'Victim', 'victim.example.com');
         $this->service->sink('001AAAAAA', 'test', $this->state);
 
-        $this->introduceUser('001BBBBBB', 'bridge-foo', 'web.example.com');
+        $this->introduceIdentified('001BBBBBB', 'bridge-foo', 'web.example.com');
 
         $token = $this->findTokenInReplies('001AAAAAA');
         self::assertNotNull($token);
@@ -250,7 +250,7 @@ final class SumideroModuleTest extends TestCase
         $this->introduceUser('001AAAAAA', 'Victim', 'victim.example.com', '', $this->encodeIp('1.2.3.4'));
         $this->service->sink('001AAAAAA', 'test', $this->state);
 
-        $this->introduceUser('001BBBBBB', 'bridge-foo', 'web.example.com');
+        $this->introduceIdentified('001BBBBBB', 'bridge-foo', 'web.example.com');
 
         $token = $this->findTokenInReplies('001AAAAAA');
         self::assertNotNull($token);
@@ -266,7 +266,7 @@ final class SumideroModuleTest extends TestCase
         $this->introduceUser('001AAAAAA', 'Victim', 'victim.example.com');
         $this->service->sink('001AAAAAA', 'test', $this->state);
 
-        $this->introduceUser('001BBBBBB', 'bridge-foo', 'web.example.com');
+        $this->introduceIdentified('001BBBBBB', 'bridge-foo', 'web.example.com');
 
         $token = $this->findTokenInReplies('001AAAAAA');
         self::assertNotNull($token);
@@ -279,12 +279,54 @@ final class SumideroModuleTest extends TestCase
     }
 
     #[Test]
+    public function itDoesNotTreatAnUnidentifiedAdminLookingNickAsStaff(): void
+    {
+        $this->introduceUser('001AAAAAA', 'Victim', 'victim.example.com');
+        $this->service->sink('001AAAAAA', 'test', $this->state);
+
+        $this->introduceUser('001BBBBBB', 'JuanJo_Fake', 'evil.example.com');
+        $this->service->onPrivateMessage('001BBBBBB', 'release Victim', $this->state);
+
+        self::assertCount(0, $this->enforcement->unshuns);
+    }
+
+    #[Test]
+    public function itRejectsAnUnidentifiedBridgeLookingNick(): void
+    {
+        $this->introduceUser('001AAAAAA', 'Victim', 'victim.example.com');
+        $this->service->sink('001AAAAAA', 'test', $this->state);
+
+        $this->introduceUser('001BBBBBB', 'bridge-foo', 'web.example.com');
+        $token = $this->findTokenInReplies('001AAAAAA');
+        self::assertNotNull($token);
+
+        $this->service->onPrivateMessage('001BBBBBB', sprintf('VERIFICAR %s 1.2.3.4', $token), $this->state);
+
+        self::assertCount(0, $this->enforcement->unshuns);
+    }
+
+    #[Test]
+    public function itRejectsVerificationWithoutAnIp(): void
+    {
+        $this->introduceUser('001AAAAAA', 'Victim', 'victim.example.com', '', $this->encodeIp('1.2.3.4'));
+        $this->service->sink('001AAAAAA', 'test', $this->state);
+
+        $this->introduceIdentified('001BBBBBB', 'bridge-foo', 'web.example.com');
+        $token = $this->findTokenInReplies('001AAAAAA');
+        self::assertNotNull($token);
+
+        $this->service->onPrivateMessage('001BBBBBB', sprintf('VERIFICAR %s', $token), $this->state);
+
+        self::assertCount(0, $this->enforcement->unshuns);
+    }
+
+    #[Test]
     public function itAllowsAStaffMemberToReleaseAUser(): void
     {
         $this->introduceUser('001AAAAAA', 'Victim', 'victim.example.com');
         $this->service->sink('001AAAAAA', 'test', $this->state);
 
-        $this->introduceUser('001BBBBBB', 'JuanJo_Jaen', 'admin.example.com');
+        $this->introduceIdentified('001BBBBBB', 'JuanJo_Jaen', 'admin.example.com');
         $this->service->onPrivateMessage('001BBBBBB', 'release Victim', $this->state);
 
         self::assertCount(1, $this->enforcement->unshuns);
@@ -302,7 +344,7 @@ final class SumideroModuleTest extends TestCase
     #[Test]
     public function itAddsListsAndRemovesSpamPatterns(): void
     {
-        $this->introduceUser('001AAAAAA', 'JuanJo_Jaen', 'admin.example.com');
+        $this->introduceIdentified('001AAAAAA', 'JuanJo_Jaen', 'admin.example.com');
 
         $this->service->onPrivateMessage('001AAAAAA', 'spam add free money', $this->state);
         $this->service->onPrivateMessage('001AAAAAA', 'spam list', $this->state);
@@ -314,7 +356,7 @@ final class SumideroModuleTest extends TestCase
     #[Test]
     public function itAddsAndRemovesIgnoredPatterns(): void
     {
-        $this->introduceUser('001AAAAAA', 'JuanJo_Jaen', 'admin.example.com');
+        $this->introduceIdentified('001AAAAAA', 'JuanJo_Jaen', 'admin.example.com');
 
         $this->service->onPrivateMessage('001AAAAAA', 'ignore bot@example.com', $this->state);
         $this->service->onPrivateMessage('001AAAAAA', 'unignore bot@example.com', $this->state);
@@ -325,7 +367,7 @@ final class SumideroModuleTest extends TestCase
     #[Test]
     public function itShowsStatusToStaff(): void
     {
-        $this->introduceUser('001AAAAAA', 'JuanJo_Jaen', 'admin.example.com');
+        $this->introduceIdentified('001AAAAAA', 'JuanJo_Jaen', 'admin.example.com');
 
         $this->service->onPrivateMessage('001AAAAAA', 'status', $this->state);
 
@@ -347,6 +389,12 @@ final class SumideroModuleTest extends TestCase
     private function introduceUser(string $uid, string $nick, string $host, string $modes = '', ?string $ip = null): void
     {
         $this->state->introduceUser($uid, $nick, null, $modes, $host, $ip);
+    }
+
+    /** A user identified to an account named like the nick. */
+    private function introduceIdentified(string $uid, string $nick, string $host): void
+    {
+        $this->state->introduceUser($uid, $nick, $nick, 'r', $host, null);
     }
 
     private function encodeIp(string $ip): string
